@@ -1,0 +1,280 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================
+// ENUMS
+// ============================================================
+
+enum UserRole {
+  super_admin
+  manager
+  shift_manager
+  employee
+}
+
+enum SessionStatus {
+  active
+  completed
+  corrected
+  pending_review
+}
+
+enum EventType {
+  clock_in
+  break_start
+  break_end
+  clock_out
+}
+
+enum CorrectionAction {
+  create
+  update
+  delete
+}
+
+enum TicketStatus {
+  pending
+  approved
+  rejected
+  cancelled
+}
+
+enum NotificationChannel {
+  email
+  whatsapp
+}
+
+enum NotificationFrequency {
+  weekly
+  monthly
+  on_change
+}
+
+enum NotificationType {
+  weekly_report
+  monthly_report
+  hours_changed
+  ticket_approved
+  ticket_rejected
+}
+
+enum SendStatus {
+  pending
+  sent
+  failed
+}
+
+// ============================================================
+// MODELS
+// ============================================================
+
+model Location {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name      String   @db.VarChar(100)
+  address   String?  @db.Text
+  timezone  String   @default("Europe/Berlin") @db.VarChar(50)
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  employees        Employee[]
+  workSessions     WorkSession[]
+  systemSettings   SystemSetting[]
+
+  @@map("locations")
+}
+
+model Employee {
+  id                 String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  locationId         String?   @map("location_id") @db.Uuid
+  fullName           String    @map("full_name") @db.VarChar(100)
+  email              String?   @db.VarChar(150)
+  phone              String?   @db.VarChar(30)
+  role               UserRole  @default(employee)
+  isActive           Boolean   @default(true) @map("is_active")
+  alias              String?   @unique @map("alias") @db.VarChar(100)
+  adminUsername      String?   @unique @map("admin_username") @db.VarChar(50)
+  adminPasswordHash  String?   @map("admin_password_hash") @db.VarChar(255)
+  languagePreference String    @default("de") @map("language_preference") @db.VarChar(5)
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz()
+  createdById        String?   @map("created_by") @db.Uuid
+
+  location           Location?  @relation(fields: [locationId], references: [id])
+  createdBy          Employee?  @relation("CreatedBy", fields: [createdById], references: [id])
+  createdEmployees   Employee[] @relation("CreatedBy")
+
+  workSessions         WorkSession[]
+  timeEventsRecorded   TimeEvent[]   @relation("RecordedBy")
+  timeEventsEmployee   TimeEvent[]   @relation("EmployeeEvents")
+  ticketsCreated       CorrectionTicket[] @relation("TicketCreatedBy")
+  ticketsReviewed      CorrectionTicket[] @relation("TicketReviewedBy")
+  ticketsTarget        CorrectionTicket[] @relation("TicketTargetEmployee")
+  notificationConfigs  NotificationConfig[]
+  notificationLogs     NotificationLog[]
+  auditLogsActor       AuditLog[]
+  systemSettingsUpdatedBy SystemSetting[]
+
+  @@index([alias], name: "idx_employees_alias")
+  @@index([locationId], name: "idx_employees_location")
+  @@index([role], name: "idx_employees_role")
+  @@map("employees")
+}
+
+model WorkSession {
+  id                 String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  employeeId         String        @map("employee_id") @db.Uuid
+  locationId         String        @map("location_id") @db.Uuid
+  date               DateTime      @db.Date
+  status             SessionStatus @default(active)
+  totalWorkMinutes   Int?          @map("total_work_minutes")
+  totalBreakMinutes  Int?          @map("total_break_minutes")
+  createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt          DateTime      @updatedAt @map("updated_at") @db.Timestamptz()
+
+  employee    Employee  @relation(fields: [employeeId], references: [id])
+  location    Location  @relation(fields: [locationId], references: [id])
+  timeEvents  TimeEvent[]
+  tickets     CorrectionTicket[]
+
+  @@unique([employeeId, date], name: "uq_employee_date")
+  @@index([employeeId, date], name: "idx_sessions_employee_date")
+  @@index([locationId, date], name: "idx_sessions_location_date")
+  @@index([status], name: "idx_sessions_status")
+  @@map("work_sessions")
+}
+
+model TimeEvent {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sessionId   String    @map("session_id") @db.Uuid
+  employeeId  String    @map("employee_id") @db.Uuid
+  eventType   EventType @map("event_type")
+  eventTime   DateTime  @map("event_time") @db.Timestamptz()
+  isManual    Boolean   @default(false) @map("is_manual")
+  recordedById String   @map("recorded_by") @db.Uuid
+  note        String?   @db.Text
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+
+  session    WorkSession @relation(fields: [sessionId], references: [id])
+  employee   Employee    @relation("EmployeeEvents", fields: [employeeId], references: [id])
+  recordedBy Employee    @relation("RecordedBy", fields: [recordedById], references: [id])
+  ticketCorrectionsOriginal TicketCorrection[] @relation("OriginalEvent")
+
+  @@index([sessionId], name: "idx_events_session")
+  @@index([employeeId], name: "idx_events_employee")
+  @@index([eventTime], name: "idx_events_time")
+  @@map("time_events")
+}
+
+model CorrectionTicket {
+  id           String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sessionId    String?      @map("session_id") @db.Uuid
+  employeeId   String?      @map("employee_id") @db.Uuid
+  createdById  String       @map("created_by") @db.Uuid
+  status       TicketStatus @default(pending)
+  description  String       @db.Text
+  reviewedById String?      @map("reviewed_by") @db.Uuid
+  reviewedAt   DateTime?    @map("reviewed_at") @db.Timestamptz()
+  reviewNote   String?      @map("review_note") @db.Text
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt    DateTime     @updatedAt @map("updated_at") @db.Timestamptz()
+
+  session     WorkSession? @relation(fields: [sessionId], references: [id])
+  employee    Employee?    @relation("TicketTargetEmployee", fields: [employeeId], references: [id])
+  createdBy   Employee     @relation("TicketCreatedBy", fields: [createdById], references: [id])
+  reviewedBy  Employee?    @relation("TicketReviewedBy", fields: [reviewedById], references: [id])
+  corrections TicketCorrection[]
+
+  @@index([status], name: "idx_tickets_status")
+  @@index([sessionId], name: "idx_tickets_session")
+  @@index([createdById], name: "idx_tickets_created_by")
+  @@map("correction_tickets")
+}
+
+model TicketCorrection {
+  id              String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ticketId        String           @map("ticket_id") @db.Uuid
+  action          CorrectionAction
+  eventType       EventType        @map("event_type")
+  originalEventId String?          @map("original_event_id") @db.Uuid
+  originalTime    DateTime?        @map("original_time") @db.Timestamptz()
+  suggestedTime   DateTime?        @map("suggested_time") @db.Timestamptz()
+
+  ticket        CorrectionTicket @relation(fields: [ticketId], references: [id])
+  originalEvent TimeEvent?       @relation("OriginalEvent", fields: [originalEventId], references: [id])
+
+  @@map("ticket_corrections")
+}
+
+model NotificationConfig {
+  id          String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  employeeId  String                @map("employee_id") @db.Uuid
+  channel     NotificationChannel   @default(email)
+  isEnabled   Boolean               @default(true) @map("is_enabled")
+  frequency   NotificationFrequency @default(weekly)
+  dayOfWeek   Int?                  @map("day_of_week") @db.SmallInt
+  dayOfMonth  Int?                  @map("day_of_month") @db.SmallInt
+  lastSentAt  DateTime?             @map("last_sent_at") @db.Timestamptz()
+  createdAt   DateTime              @default(now()) @map("created_at") @db.Timestamptz()
+
+  employee Employee @relation(fields: [employeeId], references: [id])
+
+  @@unique([employeeId, channel, frequency])
+  @@map("notification_configs")
+}
+
+model NotificationLog {
+  id         String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  employeeId String              @map("employee_id") @db.Uuid
+  type       NotificationType
+  channel    NotificationChannel
+  status     SendStatus          @default(pending)
+  payload    Json?
+  error      String?             @db.Text
+  sentAt     DateTime?           @map("sent_at") @db.Timestamptz()
+  createdAt  DateTime            @default(now()) @map("created_at") @db.Timestamptz()
+
+  employee Employee @relation(fields: [employeeId], references: [id])
+
+  @@map("notification_logs")
+}
+
+model AuditLog {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  actorId    String?  @map("actor_id") @db.Uuid
+  entityType String   @map("entity_type") @db.VarChar(50)
+  entityId   String   @map("entity_id") @db.Uuid
+  action     String   @db.VarChar(30)
+  oldValue   Json?    @map("old_value")
+  newValue   Json?    @map("new_value")
+  ipAddress  String?  @map("ip_address") @db.VarChar(45)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  actor Employee? @relation(fields: [actorId], references: [id])
+
+  @@index([entityType, entityId], name: "idx_audit_entity")
+  @@index([actorId], name: "idx_audit_actor")
+  @@index([createdAt(sort: Desc)], name: "idx_audit_created_at")
+  @@map("audit_logs")
+}
+
+model SystemSetting {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  locationId String?  @map("location_id") @db.Uuid
+  key        String   @db.VarChar(50)
+  value      Json
+  updatedById String? @map("updated_by") @db.Uuid
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  location  Location? @relation(fields: [locationId], references: [id])
+  updatedBy Employee? @relation(fields: [updatedById], references: [id])
+
+  @@unique([locationId, key])
+  @@map("system_settings")
+}

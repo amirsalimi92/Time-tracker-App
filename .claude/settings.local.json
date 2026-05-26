@@ -1,0 +1,23 @@
+{
+  "permissions": {
+    "allow": [
+      "PowerShell(Invoke-WebRequest -Uri \"http://localhost:3001/auth/kiosk/identify\" -Method POST -ContentType \"application/json\" -Body '{\"alias\":\"test\",\"locationId\":\"\"}' -UseBasicParsing 2>&1 | Select-Object -ExpandProperty Content)",
+      "Bash(docker compose *)",
+      "PowerShell(Invoke-WebRequest -Uri \"http://localhost:3002\" -UseBasicParsing -TimeoutSec 5 2>&1 | Select-Object -ExpandProperty StatusCode)",
+      "PowerShell($body = '{\"username\":\"admin\",\"password\":\"admin123\"}'; $res = Invoke-WebRequest -Uri \"http://localhost:3001/auth/login\" -Method POST -ContentType \"application/json\" -Body $body -UseBasicParsing; $res.StatusCode)",
+      "PowerShell($login = Invoke-RestMethod -Uri \"http://localhost:3001/auth/login\" -Method POST -ContentType \"application/json\" -Body '{\"username\":\"admin\",\"password\":\"admin123\"}'; $token = $login.accessToken; Write-Host \"Login OK, token: $\\($token.Substring\\(0,20\\)\\)...\"; $headers = @{Authorization=\"Bearer $token\"}; $summary = Invoke-RestMethod -Uri \"http://localhost:3001/reports/summary?locationId=00000000-0000-0000-0000-000000000001&dateFrom=2026-01-01&dateTo=2026-12-31\" -Headers $headers; Write-Host \"Reports summary OK: $\\($summary | ConvertTo-Json -Depth 2 -Compress\\)\")",
+      "PowerShell($login = Invoke-RestMethod -Uri \"http://localhost:3001/auth/login\" -Method POST -ContentType \"application/json\" -Body '{\"username\":\"admin\",\"password\":\"admin123\"}'; $token = $login.accessToken; $headers = @{Authorization=\"Bearer $token\"}; $response = Invoke-WebRequest -Uri \"http://localhost:3001/reports/export?locationId=00000000-0000-0000-0000-000000000001&dateFrom=2026-01-01&dateTo=2026-12-31\" -Headers $headers; Write-Host \"Export status: $\\($response.StatusCode\\), Content-Type: $\\($response.Headers['Content-Type']\\), Size: $\\($response.Content.Length\\) bytes\")",
+      "PowerShell($login = Invoke-RestMethod -Uri \"http://localhost:3001/auth/login\" -Method POST -ContentType \"application/json\" -Body '{\"username\":\"admin\",\"password\":\"admin123\"}'; $token = $login.accessToken; $headers = @{Authorization=\"Bearer $token\"}; try { Invoke-RestMethod -Uri \"http://localhost:3001/reports/export?locationId=00000000-0000-0000-0000-000000000001&dateFrom=2026-01-01&dateTo=2026-12-31\" -Headers $headers -OutFile \"C:\\\\Temp\\\\test_export.xlsx\"; Write-Host \"Export saved OK\" } catch { Write-Host \"Export error: $_\" })",
+      "PowerShell(Get-Item *)",
+      "PowerShell($login = Invoke-RestMethod -Uri \"http://localhost:3001/auth/login\" -Method POST -ContentType \"application/json\" -Body '{\"username\":\"admin\",\"password\":\"admin123\"}'; $token = $login.accessToken; $headers = @{Authorization=\"Bearer $token\"; \"Content-Type\"=\"application/json\"}; try { $r = Invoke-RestMethod -Uri \"http://localhost:3001/settings/kiosk_active\" -Method PATCH -Headers $headers -Body '{\"value\":true,\"locationId\":\"00000000-0000-0000-0000-000000000001\"}'; Write-Host \"OK: $\\($r | ConvertTo-Json -Compress\\)\" } catch { Write-Host \"ERROR: $_\" })",
+      "Bash(Select-Object -Last 100)",
+      "PowerShell(docker info *)",
+      "PowerShell(Get-Content *)",
+      "PowerShell(docker exec worktime_api *)",
+      "PowerShell(docker exec worktime_postgres *)",
+      "PowerShell($body = '{\"username\":\"admin\",\"password\":\"admin123\"}'; $r = docker exec worktime_api sh -c \"wget -qO- --post-data='$body' '--header=Content-Type: application/json' http://localhost:3001/auth/login\" 2>&1; Write-Output $r)",
+      "PowerShell($r = Invoke-WebRequest -Uri \"http://localhost:3001/auth/login\" -Method POST -ContentType \"application/json\" -Body '{\"username\":\"admin\",\"password\":\"admin123\"}' -UseBasicParsing; $token = \\($r.Content | ConvertFrom-Json\\).accessToken; Write-Output \"Token OK: $\\($token.Substring\\(0,20\\)\\)...\"; $emp = Invoke-WebRequest -Uri \"http://localhost:3001/employees?isActive=true\" -Method GET -Headers @{Authorization=\"Bearer $token\"} -UseBasicParsing; Write-Output \"Employees status: $\\($emp.StatusCode\\)\"; Write-Output \\($emp.Content.Substring\\(0, 200\\)\\))",
+      "PowerShell(Start-Process \"C:\\\\Program Files\\\\Docker\\\\Docker\\\\Docker Desktop.exe\" -ErrorAction SilentlyContinue; Start-Sleep -Seconds 3; Write-Output \"Docker Desktop started\")"
+    ]
+  }
+}

@@ -1,0 +1,87 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: worktime_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: worktime
+      POSTGRES_USER: worktime
+      POSTGRES_PASSWORD: worktime
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U worktime"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: worktime_redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    container_name: worktime_api
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    environment:
+      DATABASE_URL: postgresql://worktime:worktime@postgres:5432/worktime
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: change-me-jwt-secret-32chars-minimum
+      JWT_EXPIRES_IN: 15m
+      JWT_REFRESH_SECRET: change-me-refresh-secret-32chars-min
+      JWT_REFRESH_EXPIRES_IN: 7d
+      ALIAS_SERVER_SECRET: change-me-alias-secret-32chars-min
+      NODE_ENV: production
+      API_PORT: 3001
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  admin:
+    build:
+      context: .
+      dockerfile: apps/admin/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:3001
+    container_name: worktime_admin
+    restart: unless-stopped
+    ports:
+      - "3002:3002"
+    depends_on:
+      - api
+
+  kiosk:
+    build:
+      context: .
+      dockerfile: apps/kiosk/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:3001
+        NEXT_PUBLIC_LOCATION_ID: "00000000-0000-0000-0000-000000000001"
+    container_name: worktime_kiosk
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api
+
+volumes:
+  postgres_data:
+  redis_data:
