@@ -11,7 +11,7 @@
   "dependencies": {
     "@worktime/api-client": "*",
     "@worktime/shared-types": "*",
-    "next": "^14.0.0",
+    "next": "^16.2.6",
     "react": "^18.0.0",
     "react-dom": "^18.0.0",
     "next-i18next": "^15.0.0",
