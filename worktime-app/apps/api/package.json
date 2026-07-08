@@ -17,7 +17,7 @@
     "@nestjs/passport": "^10.0.0",
     "@nestjs/bull": "^10.0.0",
     "@nestjs/config": "^3.0.0",
-    "@nestjs/swagger": "^7.0.0",
+    "@nestjs/swagger": "^11.4.5",
     "@prisma/client": "^5.0.0",
     "@worktime/shared-types": "*",
     "bcrypt": "^5.1.0",
